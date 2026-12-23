@@ -1,0 +1,7 @@
+data/
+results/
+nextflow/work/
+nextflow/.nextflow*
+__pycache__/
+*.pyc
+.pytest_cache/
