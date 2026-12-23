@@ -89,7 +89,17 @@ process IQTREE2_MFP {
 
     script:
     """
-    iqtree2 -s ${msa_fa} -m MFP -alrt 1000 -T ${task.cpus} --prefix iq_${hog_id} --redo
+    if command -v iqtree2 >/dev/null 2>&1; then
+        IQBIN=iqtree2
+    elif command -v iqtree3 >/dev/null 2>&1; then
+        IQBIN=iqtree3
+    elif command -v iqtree >/dev/null 2>&1; then
+        IQBIN=iqtree
+    else
+        echo "ERROR: iqtree2/iqtree3/iqtree not found" >&2
+        exit 127
+    fi
+    \$IQBIN -s ${msa_fa} -m MFP -alrt 1000 -T ${task.cpus} --prefix iq_${hog_id} --redo
     cp iq_${hog_id}.treefile ${hog_id}.nwk
     """
 }
@@ -112,8 +122,8 @@ process FASTTREE {
 
 process MSA_NJ {
     tag "${hog_id}"
-    publishDir "${params.outdir}/trees/msa_nj_poisson", pattern: "${hog_id}.poisson.nwk", mode: 'copy', saveAs: { "${hog_id}.nwk" }
-    publishDir "${params.outdir}/trees/msa_nj_sss_linear", pattern: "${hog_id}.sss_linear.nwk", mode: 'copy', saveAs: { "${hog_id}.nwk" }
+    publishDir "${params.outdir}/trees/msa_nj_poisson", pattern: "*.poisson.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.poisson.nwk', '.nwk') }
+    publishDir "${params.outdir}/trees/msa_nj_sss_linear", pattern: "*.sss_linear.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.sss_linear.nwk', '.nwk') }
 
     input:
     tuple val(hog_id), path(msa_fa)
@@ -130,8 +140,8 @@ process MSA_NJ {
 
 process PSA_NJ {
     tag "${hog_id}"
-    publishDir "${params.outdir}/trees/psa_nj_poisson", pattern: "${hog_id}.poisson.nwk", mode: 'copy', saveAs: { "${hog_id}.nwk" }
-    publishDir "${params.outdir}/trees/psa_nj_sss_linear", pattern: "${hog_id}.sss_linear.nwk", mode: 'copy', saveAs: { "${hog_id}.nwk" }
+    publishDir "${params.outdir}/trees/psa_nj_poisson", pattern: "*.poisson.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.poisson.nwk', '.nwk') }
+    publishDir "${params.outdir}/trees/psa_nj_sss_linear", pattern: "*.sss_linear.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.sss_linear.nwk', '.nwk') }
 
     input:
     tuple val(hog_id), path(clean_fa)
@@ -158,7 +168,17 @@ process GRAPH_SPLITTING {
 
     script:
     """
-    gs2 -s -l -t 1 -m ${params.gs_sens} ${clean_fa} | tr -d '"' > ${hog_id}.nwk
+    if command -v gs2 >/dev/null 2>&1; then
+        GSBIN=gs2
+    elif [ -x "\$HOME/bin/gs2" ]; then
+        GSBIN="\$HOME/bin/gs2"
+    elif [ -x "/lustre10/home/citrusml2004/PhyloTree_Methods_Comparison/bin/gs2" ]; then
+        GSBIN="/lustre10/home/citrusml2004/PhyloTree_Methods_Comparison/bin/gs2"
+    else
+        echo "ERROR: gs2 not found" >&2
+        exit 127
+    fi
+    \$GSBIN -s -l -t 1 -m ${params.gs_sens} ${clean_fa} | tr -d '"' > ${hog_id}.nwk
     """
 }
 
@@ -204,9 +224,7 @@ process AGGREGATE_RESULTS {
 
     script:
     """
-    mkdir -p eval_in
-    cp ${eval_jsons} eval_in/
-    aggregate_results.py --eval-dir eval_in --outdir .
+    aggregate_results.py --eval-dir . --outdir .
     """
 }
 
