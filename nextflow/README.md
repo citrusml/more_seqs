@@ -11,6 +11,14 @@ Dataset 1（パラログを含む root HOG, `<= 500` 配列）に対して5つ�
 
 ## 実行手順
 
+### 0. Dataset 1 の FASTA をスパコン上で一から取得する
+`more_seqs/` 直下で以下を実行すると、OMA REST API からメタデータとアミノ酸配列を一括取得し、`data/ds1_euk_fasta/`（4,009件）・`data/ds1_bac_fasta/`（1,003件）を `>SPECIES@OMAID` 形式で生成します（キャッシュ対応・レジューム可）：
+```bash
+cd /path/to/more_seqs
+python fetch_ds1_fastas.py --dataset euk --max-seqs 500 --workers 4
+python fetch_ds1_fastas.py --dataset bac --max-seqs 500 --workers 4
+```
+
 ### 1. NIGSC へのジョブ投入
 ```bash
 chmod +x bin/prepare_fasta.py bin/run_nj.py submit_nigsc.sh

@@ -121,11 +121,15 @@ def run_dataset(dataset: str) -> None:
     more_seqs_dir = Path(__file__).resolve().parent
 
     if dataset == "euk":
-        taxa_tsv = repo_root / "euk_taxa.tsv"
+        taxa_tsv = more_seqs_dir / "taxa" / "euk_taxa.tsv"
+        if not taxa_tsv.exists():
+            taxa_tsv = repo_root / "euk_taxa.tsv"
         prefix = ""
         title_prefix = "Eukaryota: "
     elif dataset == "bac":
-        taxa_tsv = repo_root / "bac_taxa.tsv"
+        taxa_tsv = more_seqs_dir / "taxa" / "bac_taxa.tsv"
+        if not taxa_tsv.exists():
+            taxa_tsv = repo_root / "bac_taxa.tsv"
         prefix = "bac_"
         title_prefix = "Bacteria: "
     else:

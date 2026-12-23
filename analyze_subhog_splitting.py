@@ -24,7 +24,9 @@ def main() -> None:
 
     repo_root = Path(__file__).resolve().parent.parent
     more_seqs_dir = Path(__file__).resolve().parent
-    taxa_tsv = repo_root / f"{args.dataset}_taxa.tsv"
+    taxa_tsv = more_seqs_dir / "taxa" / f"{args.dataset}_taxa.tsv"
+    if not taxa_tsv.exists():
+        taxa_tsv = repo_root / f"{args.dataset}_taxa.tsv"
     cache_dir = more_seqs_dir / "data" / f"oma_cache_{args.dataset}_subhog"
     results_dir = more_seqs_dir / "results"
     results_dir.mkdir(parents=True, exist_ok=True)
