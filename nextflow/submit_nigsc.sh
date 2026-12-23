@@ -50,7 +50,7 @@ echo "LOG_FILE=${LOG_DIR}/ds1_${DATASET}.log"
         -c "${NF_DIR}/nextflow.config" \
         -work-dir "${LAUNCH_DIR}/work" \
         -profile nigsc \
-        -ansi-log false \
+        -ansi-log true \
         --dataset "${DATASET}" \
         --taxa_tsv "${TAXA_TSV}" \
         --fasta_dir "${FASTA_DIR}" \
