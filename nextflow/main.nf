@@ -2,90 +2,87 @@
 nextflow.enable.dsl = 2
 
 /*
- * Dataset 1 Phylogenetic Benchmark Pipeline (NIGSC / Nextflow DSL2)
+ * Dataset 1 Phylogenetic Benchmark Pipeline (NIGSC / Nextflow DSL2, chunked)
  *
- * Methods:
- *   1. MSA (MAFFT L-INS-i) + IQ-TREE2 (-m MFP -alrt 1000)
- *   2. MSA (MAFFT L-INS-i) + FastTree (-gamma)
- *   3. MSA (MAFFT L-INS-i) + NJ (Poisson & SSS linear via RapidNJ)
- *   4. PSA (BLOSUM62, 10/1) + NJ (Poisson & SSS linear via RapidNJ)
- *   5. GS (Graph Splitting: gs2 -s -l -t 1 -m 7.5)
- *
- * Evaluation & PhyloPyPruner compatibility:
- *   - PREPARE_FASTA formats headers as `>SPECIES@SEQID`.
- *   - COMPUTE_SSS records per-HOG SSS and sequence identity statistics.
- *   - EVALUATE_HOG computes TCS, TCSr, TCSr_norm, and TCSr2 across all 7 trees.
- *   - AGGREGATE_RESULTS writes hog_similarity_summary.csv, dataset_tcs_summary.csv,
- *     and dataset_tcsr_summary.csv matching RealData_Comparison format.
- *   - STAGE_PHYLOPYPRUNER prepares paired `<hog_id>.fa` + `<hog_id>.tre` in `ppp_input/`.
+ * Processes bundle `params.chunk_size` (default 20) HOGs per LSF job to
+ * minimize scheduler overhead.
  */
 
 process PREPARE_FASTA {
-    tag "${hog_id}"
-    publishDir "${params.outdir}/clean_fasta", mode: 'copy'
+    tag "${chunk_id}"
+    publishDir "${params.outdir}/clean_fasta", pattern: "*.clean.fa", mode: 'copy'
 
     input:
-    tuple val(hog_id), path(raw_fasta)
+    tuple val(chunk_id), path(raw_fastas)
 
     output:
-    tuple val(hog_id), path("${hog_id}.clean.fa"), optional: true
+    tuple val(chunk_id), path("*.clean.fa"), optional: true
 
     script:
     """
-    prepare_fasta.py \
-        --input ${raw_fasta} \
-        --output ${hog_id}.clean.fa \
-        --max-seqs ${params.max_seqs}
+    for fa in ${raw_fastas}; do
+        hog=\$(basename "\$fa" .fa)
+        prepare_fasta.py \
+            --input "\$fa" \
+            --output "\${hog}.clean.fa" \
+            --max-seqs ${params.max_seqs}
+    done
     """
 }
 
 process COMPUTE_SSS {
-    tag "${hog_id}"
-    publishDir "${params.outdir}/sss_per_hog", mode: 'copy'
+    tag "${chunk_id}"
+    publishDir "${params.outdir}/sss_per_hog", pattern: "*.sss.json", mode: 'copy'
 
     input:
-    tuple val(hog_id), path(clean_fa)
+    tuple val(chunk_id), path(clean_fastas)
 
     output:
-    tuple val(hog_id), path("${hog_id}.sss.json")
+    tuple val(chunk_id), path("*.sss.json")
 
     script:
     """
-    compute_sss.py \
-        --input ${clean_fa} \
-        --output ${hog_id}.sss.json \
-        --dataset ${params.dataset} \
-        --hog-id ${hog_id} \
-        --gap-open ${params.gap_open} \
-        --gap-extend ${params.gap_extend}
+    for fa in ${clean_fastas}; do
+        hog=\$(basename "\$fa" .clean.fa)
+        compute_sss.py \
+            --input "\$fa" \
+            --output "\${hog}.sss.json" \
+            --dataset ${params.dataset} \
+            --hog-id "\$hog" \
+            --gap-open ${params.gap_open} \
+            --gap-extend ${params.gap_extend}
+    done
     """
 }
 
 process MAFFT_LINSI {
-    tag "${hog_id}"
-    publishDir "${params.outdir}/msa_linsi", mode: 'copy'
+    tag "${chunk_id}"
+    publishDir "${params.outdir}/msa_linsi", pattern: "*.msa.fa", mode: 'copy'
 
     input:
-    tuple val(hog_id), path(clean_fa)
+    tuple val(chunk_id), path(clean_fastas)
 
     output:
-    tuple val(hog_id), path("${hog_id}.msa.fa")
+    tuple val(chunk_id), path("*.msa.fa")
 
     script:
     """
-    mafft --localpair --maxiterate 1000 --thread ${task.cpus} ${clean_fa} > ${hog_id}.msa.fa
+    for fa in ${clean_fastas}; do
+        hog=\$(basename "\$fa" .clean.fa)
+        mafft --localpair --maxiterate 1000 --thread ${task.cpus} "\$fa" > "\${hog}.msa.fa"
+    done
     """
 }
 
 process IQTREE2_MFP {
-    tag "${hog_id}"
-    publishDir "${params.outdir}/trees/msa_iqtree2_mfp", mode: 'copy'
+    tag "${chunk_id}"
+    publishDir "${params.outdir}/trees/msa_iqtree2_mfp", pattern: "*.iq.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.iq.nwk', '.nwk') }
 
     input:
-    tuple val(hog_id), path(msa_fa)
+    tuple val(chunk_id), path(msa_fastas)
 
     output:
-    tuple val(hog_id), path("${hog_id}.nwk")
+    tuple val(chunk_id), path("*.iq.nwk")
 
     script:
     """
@@ -99,72 +96,84 @@ process IQTREE2_MFP {
         echo "ERROR: iqtree2/iqtree3/iqtree not found" >&2
         exit 127
     fi
-    \$IQBIN -s ${msa_fa} -m MFP -alrt 1000 -T ${task.cpus} --prefix iq_${hog_id} --redo
-    cp iq_${hog_id}.treefile ${hog_id}.nwk
+    for msa in ${msa_fastas}; do
+        hog=\$(basename "\$msa" .msa.fa)
+        \$IQBIN -s "\$msa" -m MFP -alrt 1000 -T ${task.cpus} --prefix "iq_\${hog}" --redo
+        cp "iq_\${hog}.treefile" "\${hog}.iq.nwk"
+    done
     """
 }
 
 process FASTTREE {
-    tag "${hog_id}"
-    publishDir "${params.outdir}/trees/msa_fasttree", mode: 'copy'
+    tag "${chunk_id}"
+    publishDir "${params.outdir}/trees/msa_fasttree", pattern: "*.ft.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.ft.nwk', '.nwk') }
 
     input:
-    tuple val(hog_id), path(msa_fa)
+    tuple val(chunk_id), path(msa_fastas)
 
     output:
-    tuple val(hog_id), path("${hog_id}.nwk")
+    tuple val(chunk_id), path("*.ft.nwk")
 
     script:
     """
-    FastTree -gamma ${msa_fa} > ${hog_id}.nwk
+    for msa in ${msa_fastas}; do
+        hog=\$(basename "\$msa" .msa.fa)
+        FastTree -gamma "\$msa" > "\${hog}.ft.nwk"
+    done
     """
 }
 
 process MSA_NJ {
-    tag "${hog_id}"
-    publishDir "${params.outdir}/trees/msa_nj_poisson", pattern: "*.poisson.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.poisson.nwk', '.nwk') }
-    publishDir "${params.outdir}/trees/msa_nj_sss_linear", pattern: "*.sss_linear.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.sss_linear.nwk', '.nwk') }
+    tag "${chunk_id}"
+    publishDir "${params.outdir}/trees/msa_nj_poisson", pattern: "*.msa_nj_p.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.msa_nj_p.nwk', '.nwk') }
+    publishDir "${params.outdir}/trees/msa_nj_sss_linear", pattern: "*.msa_nj_s.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.msa_nj_s.nwk', '.nwk') }
 
     input:
-    tuple val(hog_id), path(msa_fa)
+    tuple val(chunk_id), path(msa_fastas)
 
     output:
-    tuple val(hog_id), path("${hog_id}.poisson.nwk"), path("${hog_id}.sss_linear.nwk")
+    tuple val(chunk_id), path("*.msa_nj_p.nwk"), path("*.msa_nj_s.nwk")
 
     script:
     """
-    run_nj.py --mode msa --dist poisson    --input ${msa_fa} --output ${hog_id}.poisson.nwk
-    run_nj.py --mode msa --dist sss_linear --input ${msa_fa} --output ${hog_id}.sss_linear.nwk
+    for msa in ${msa_fastas}; do
+        hog=\$(basename "\$msa" .msa.fa)
+        run_nj.py --mode msa --dist poisson    --input "\$msa" --output "\${hog}.msa_nj_p.nwk"
+        run_nj.py --mode msa --dist sss_linear --input "\$msa" --output "\${hog}.msa_nj_s.nwk"
+    done
     """
 }
 
 process PSA_NJ {
-    tag "${hog_id}"
-    publishDir "${params.outdir}/trees/psa_nj_poisson", pattern: "*.poisson.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.poisson.nwk', '.nwk') }
-    publishDir "${params.outdir}/trees/psa_nj_sss_linear", pattern: "*.sss_linear.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.sss_linear.nwk', '.nwk') }
+    tag "${chunk_id}"
+    publishDir "${params.outdir}/trees/psa_nj_poisson", pattern: "*.psa_nj_p.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.psa_nj_p.nwk', '.nwk') }
+    publishDir "${params.outdir}/trees/psa_nj_sss_linear", pattern: "*.psa_nj_s.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.psa_nj_s.nwk', '.nwk') }
 
     input:
-    tuple val(hog_id), path(clean_fa)
+    tuple val(chunk_id), path(clean_fastas)
 
     output:
-    tuple val(hog_id), path("${hog_id}.poisson.nwk"), path("${hog_id}.sss_linear.nwk")
+    tuple val(chunk_id), path("*.psa_nj_p.nwk"), path("*.psa_nj_s.nwk")
 
     script:
     """
-    run_nj.py --mode psa --dist poisson    --gap-open ${params.gap_open} --gap-extend ${params.gap_extend} --input ${clean_fa} --output ${hog_id}.poisson.nwk
-    run_nj.py --mode psa --dist sss_linear --gap-open ${params.gap_open} --gap-extend ${params.gap_extend} --input ${clean_fa} --output ${hog_id}.sss_linear.nwk
+    for fa in ${clean_fastas}; do
+        hog=\$(basename "\$fa" .clean.fa)
+        run_nj.py --mode psa --dist poisson    --gap-open ${params.gap_open} --gap-extend ${params.gap_extend} --input "\$fa" --output "\${hog}.psa_nj_p.nwk"
+        run_nj.py --mode psa --dist sss_linear --gap-open ${params.gap_open} --gap-extend ${params.gap_extend} --input "\$fa" --output "\${hog}.psa_nj_s.nwk"
+    done
     """
 }
 
 process GRAPH_SPLITTING {
-    tag "${hog_id}"
-    publishDir "${params.outdir}/trees/gs", mode: 'copy'
+    tag "${chunk_id}"
+    publishDir "${params.outdir}/trees/gs", pattern: "*.gs.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.gs.nwk', '.nwk') }
 
     input:
-    tuple val(hog_id), path(clean_fa)
+    tuple val(chunk_id), path(clean_fastas)
 
     output:
-    tuple val(hog_id), path("${hog_id}.nwk")
+    tuple val(chunk_id), path("*.gs.nwk")
 
     script:
     """
@@ -178,44 +187,42 @@ process GRAPH_SPLITTING {
         echo "ERROR: gs2 not found" >&2
         exit 127
     fi
-    \$GSBIN -s -l -t 1 -m ${params.gs_sens} ${clean_fa} | tr -d '"' > ${hog_id}.nwk
+    for fa in ${clean_fastas}; do
+        hog=\$(basename "\$fa" .clean.fa)
+        \$GSBIN -s -l -t 1 -m ${params.gs_sens} "\$fa" | tr -d '"' > "\${hog}.gs.nwk"
+    done
     """
 }
 
 process EVALUATE_HOG {
-    tag "${hog_id}"
-    publishDir "${params.outdir}/eval_per_hog", mode: 'copy'
+    tag "${chunk_id}"
+    publishDir "${params.outdir}/eval_per_hog", pattern: "*.eval.json", mode: 'copy'
 
     input:
-    tuple val(hog_id),
-          path(sss_json),
-          path(iq_tree,  stageAs: 'iq.nwk'),
-          path(ft_tree,  stageAs: 'ft.nwk'),
-          path(msa_nj_p, stageAs: 'msa_nj_p.nwk'),
-          path(msa_nj_s, stageAs: 'msa_nj_s.nwk'),
-          path(psa_nj_p, stageAs: 'psa_nj_p.nwk'),
-          path(psa_nj_s, stageAs: 'psa_nj_s.nwk'),
-          path(gs_tree,  stageAs: 'gs.nwk')
+    tuple val(chunk_id), path(sss_jsons), path(iq_trees), path(ft_trees), path(msa_nj_p), path(msa_nj_s), path(psa_nj_p), path(psa_nj_s), path(gs_trees)
     path taxa_tsv
 
     output:
-    path "${hog_id}.eval.json"
+    path "*.eval.json"
 
     script:
     """
-    evaluate_hog.py \
-        --dataset ${params.dataset} \
-        --hog-id ${hog_id} \
-        --taxa-tsv ${taxa_tsv} \
-        --sss-json ${sss_json} \
-        --output ${hog_id}.eval.json \
-        --tree msa_ml=${iq_tree} \
-        --tree msa_fasttree=${ft_tree} \
-        --tree msa_nj_poisson=${msa_nj_p} \
-        --tree msa_nj_sss_linear=${msa_nj_s} \
-        --tree psa_nj_poisson=${psa_nj_p} \
-        --tree psa_nj_sss_linear=${psa_nj_s} \
-        --tree gs=${gs_tree}
+    for sss in ${sss_jsons}; do
+        hog=\$(basename "\$sss" .sss.json)
+        evaluate_hog.py \
+            --dataset ${params.dataset} \
+            --hog-id "\$hog" \
+            --taxa-tsv ${taxa_tsv} \
+            --sss-json "\$sss" \
+            --output "\${hog}.eval.json" \
+            --tree "msa_ml=\${hog}.iq.nwk" \
+            --tree "msa_fasttree=\${hog}.ft.nwk" \
+            --tree "msa_nj_poisson=\${hog}.msa_nj_p.nwk" \
+            --tree "msa_nj_sss_linear=\${hog}.msa_nj_s.nwk" \
+            --tree "psa_nj_poisson=\${hog}.psa_nj_p.nwk" \
+            --tree "psa_nj_sss_linear=\${hog}.psa_nj_s.nwk" \
+            --tree "gs=\${hog}.gs.nwk"
+    done
     """
 }
 
@@ -237,48 +244,62 @@ process AGGREGATE_RESULTS {
 }
 
 process STAGE_PHYLOPYPRUNER {
-    tag "${hog_id}"
-    publishDir "${params.outdir}/ppp_input", mode: 'copy'
+    tag "${chunk_id}"
+    publishDir "${params.outdir}/ppp_input", pattern: "*.ppp.fa", mode: 'copy', saveAs: { fn -> fn.replace('.ppp.fa', '.fa') }
+    publishDir "${params.outdir}/ppp_input", pattern: "*.tre", mode: 'copy'
 
     input:
-    tuple val(hog_id), path(msa_fa), path(guide_tree)
+    tuple val(chunk_id), path(msa_fastas), path(guide_trees)
 
     output:
-    tuple path("${hog_id}.fa"), path("${hog_id}.tre")
+    tuple path("*.ppp.fa"), path("*.tre")
 
     script:
     """
-    cp ${msa_fa} ${hog_id}.fa
-    cp ${guide_tree} ${hog_id}.tre
+    for msa in ${msa_fastas}; do
+        hog=\$(basename "\$msa" .msa.fa)
+        cp "\$msa" "\${hog}.ppp.fa"
+        if [ -f "\${hog}.iq.nwk" ]; then
+            cp "\${hog}.iq.nwk" "\${hog}.tre"
+        elif [ -f "\${hog}.ft.nwk" ]; then
+            cp "\${hog}.ft.nwk" "\${hog}.tre"
+        fi
+    done
     """
 }
 
 workflow {
-    raw_fastas = Channel
+    def chunk_idx = 0
+    raw_chunks = Channel
         .fromPath("${params.fasta_dir}/*.fa")
-        .map { f -> tuple(f.baseName, f) }
+        .toSortedList()
+        .flatMap { all_files -> all_files.collate(params.chunk_size) }
+        .map { files ->
+            chunk_idx += 1
+            tuple("chunk_${String.format('%04d', chunk_idx)}", files)
+        }
 
-    clean_fastas = PREPARE_FASTA(raw_fastas)
-    sss_jsons    = COMPUTE_SSS(clean_fastas)
-    msas         = MAFFT_LINSI(clean_fastas)
+    clean_chunks  = PREPARE_FASTA(raw_chunks)
+    sss_chunks    = COMPUTE_SSS(clean_chunks)
+    msa_chunks    = MAFFT_LINSI(clean_chunks)
 
-    iq_trees     = IQTREE2_MFP(msas)
-    ft_trees     = FASTTREE(msas)
-    msa_nj_trees = MSA_NJ(msas)
-    psa_nj_trees = PSA_NJ(clean_fastas)
-    gs_trees     = GRAPH_SPLITTING(clean_fastas)
+    iq_chunks     = IQTREE2_MFP(msa_chunks)
+    ft_chunks     = FASTTREE(msa_chunks)
+    msa_nj_chunks = MSA_NJ(msa_chunks)
+    psa_nj_chunks = PSA_NJ(clean_chunks)
+    gs_chunks     = GRAPH_SPLITTING(clean_chunks)
 
-    eval_inputs = sss_jsons
-        .join(iq_trees)
-        .join(ft_trees)
-        .join(msa_nj_trees)
-        .join(psa_nj_trees)
-        .join(gs_trees)
+    eval_inputs = sss_chunks
+        .join(iq_chunks)
+        .join(ft_chunks)
+        .join(msa_nj_chunks)
+        .join(psa_nj_chunks)
+        .join(gs_chunks)
 
-    taxa_ch   = Channel.fromPath(params.taxa_tsv).first()
+    taxa_ch    = Channel.fromPath(params.taxa_tsv).first()
     eval_jsons = EVALUATE_HOG(eval_inputs, taxa_ch)
     AGGREGATE_RESULTS(eval_jsons.collect())
 
-    guide_trees = (params.ppp_guide == 'iqtree2') ? iq_trees : ft_trees
-    STAGE_PHYLOPYPRUNER(msas.join(guide_trees))
+    guide_chunks = (params.ppp_guide == 'iqtree2') ? iq_chunks : ft_chunks
+    STAGE_PHYLOPYPRUNER(msa_chunks.join(guide_chunks))
 }
