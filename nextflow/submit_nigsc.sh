@@ -16,6 +16,12 @@ export PATH="$CONDA_PREFIX/bin:$HOME/bin:$PATH"
 
 if [ -n "${LS_SUBCWD:-}" ] && [ -f "${LS_SUBCWD}/main.nf" ]; then
     NF_DIR="${LS_SUBCWD}"
+elif [ -n "${LS_SUBCWD:-}" ] && [ -f "${LS_SUBCWD}/nextflow/main.nf" ]; then
+    NF_DIR="${LS_SUBCWD}/nextflow"
+elif [ -f "/lustre10/home/citrusml2004/more_seqs/nextflow/main.nf" ]; then
+    NF_DIR="/lustre10/home/citrusml2004/more_seqs/nextflow"
+elif [ -f "${HOME}/more_seqs/nextflow/main.nf" ]; then
+    NF_DIR="${HOME}/more_seqs/nextflow"
 else
     NF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fi
@@ -33,6 +39,11 @@ mkdir -p "${OUTDIR}" "${LAUNCH_DIR}" "${LOG_DIR}"
 export NXF_OPTS="-Xms2g -Xmx12g"
 
 echo "=== Running Dataset 1 Benchmark (${DATASET}, guide=${PPP_GUIDE}) ==="
+echo "NF_DIR=${NF_DIR}"
+echo "FASTA_DIR=${FASTA_DIR}"
+echo "OUTDIR=${OUTDIR}"
+echo "LOG_FILE=${LOG_DIR}/ds1_${DATASET}.log"
+
 (
     cd "${LAUNCH_DIR}"
     nextflow run "${NF_DIR}/main.nf" \
@@ -47,6 +58,6 @@ echo "=== Running Dataset 1 Benchmark (${DATASET}, guide=${PPP_GUIDE}) ==="
         --max_seqs 500 \
         -with-trace "${OUTDIR}/trace.tsv" \
         -resume
-) > "${LOG_DIR}/ds1_${DATASET}.log" 2>&1
+) 2>&1 | tee "${LOG_DIR}/ds1_${DATASET}.log"
 
 echo "=== Dataset 1 Benchmark (${DATASET}) completed ==="
