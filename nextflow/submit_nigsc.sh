@@ -50,6 +50,7 @@ echo "LOG_FILE=${LOG_DIR}/ds1_${DATASET}.log"
         -c "${NF_DIR}/nextflow.config" \
         -work-dir "${LAUNCH_DIR}/work" \
         -profile nigsc \
+        -ansi-log false \
         --dataset "${DATASET}" \
         --taxa_tsv "${TAXA_TSV}" \
         --fasta_dir "${FASTA_DIR}" \
@@ -58,6 +59,6 @@ echo "LOG_FILE=${LOG_DIR}/ds1_${DATASET}.log"
         --max_seqs 500 \
         -with-trace "${OUTDIR}/trace.tsv" \
         -resume
-) 2>&1 | tee "${LOG_DIR}/ds1_${DATASET}.log"
+) > "${LOG_DIR}/ds1_${DATASET}.log" 2>&1
 
 echo "=== Dataset 1 Benchmark (${DATASET}) completed ==="
