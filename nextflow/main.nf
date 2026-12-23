@@ -187,7 +187,15 @@ process EVALUATE_HOG {
     publishDir "${params.outdir}/eval_per_hog", mode: 'copy'
 
     input:
-    tuple val(hog_id), path(sss_json), path(iq_tree), path(ft_tree), path(msa_nj_p), path(msa_nj_s), path(psa_nj_p), path(psa_nj_s), path(gs_tree)
+    tuple val(hog_id),
+          path(sss_json),
+          path(iq_tree,  stageAs: 'iq.nwk'),
+          path(ft_tree,  stageAs: 'ft.nwk'),
+          path(msa_nj_p, stageAs: 'msa_nj_p.nwk'),
+          path(msa_nj_s, stageAs: 'msa_nj_s.nwk'),
+          path(psa_nj_p, stageAs: 'psa_nj_p.nwk'),
+          path(psa_nj_s, stageAs: 'psa_nj_s.nwk'),
+          path(gs_tree,  stageAs: 'gs.nwk')
     path taxa_tsv
 
     output:
