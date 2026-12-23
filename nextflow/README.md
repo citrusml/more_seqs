@@ -4,10 +4,10 @@ Dataset 1（パラログを含む root HOG, `<= 500` 配列）に対して5つ�
 
 ## ディレクトリ構成
 - `main.nf`: Nextflow DSL2 ワークフロー本体
-- `nextflow.config`: `standard`（ローカルテスト用）および `nigsc`（Grid Engine / SGE 用）プロファイル
+- `nextflow.config`: `standard`（ローカルテスト用）および `nigsc`（LSF / `bsub`・`bjobs` 用）プロファイル
 - `bin/prepare_fasta.py`: ヘッダを PhyloPyPruner 互換の `SPECIES@SEQID` 形式へ整形し、`> max_seqs` をスキップ
 - `bin/run_nj.py`: `MSA+NJ` および `PSA+NJ`（BLOSUM62, gap 10/1, Poisson / SSS linear, RapidNJ）
-- `submit_nigsc.sh`: NIGSC 投入用 `qsub` スクリプト
+- `submit_nigsc.sh`: NIGSC 投入用 `bsub` スクリプト（`-with-trace` による実行時間・メモリ記録付き）
 
 ## 実行手順
 
@@ -19,11 +19,16 @@ python fetch_ds1_fastas.py --dataset euk --max-seqs 500 --workers 4
 python fetch_ds1_fastas.py --dataset bac --max-seqs 500 --workers 4
 ```
 
-### 1. NIGSC へのジョブ投入
+### 1. NIGSC へのジョブ投入（LSF / `bsub`, `mafft` キュー）
+`more_seqs/nextflow/` で `mkdir -p logs` してから投入します（`graph_benchmark` と同じく `micromamba activate phylomethod_env`・`NXF_OPTS`・`launchdir` 分離・`cache = 'lenient'` を設定済み）：
 ```bash
+mkdir -p logs
 chmod +x bin/prepare_fasta.py bin/run_nj.py submit_nigsc.sh
-qsub submit_nigsc.sh /path/to/ds1_euk_fasta /path/to/results/ds1_euk_benchmark fasttree
+DATASET=euk PPP_GUIDE=fasttree bsub < submit_nigsc.sh
 ```
+* ジョブ状況：`bjobs`
+* ログ：`logs/ds1_bench_bsub.out` / `.err` および `logs/ds1_euk.log`（`nextflow` 本体のログ）
+* 実行時間・メモリトレース：`${OUTDIR}/trace.tsv`
 
 ### 2. PhyloPyPruner による Dataset 3 への変換（パイプライン完了後）
 パイプラインの完了後、`${outdir}/ppp_input/` にペアの `.fa`（L-INS-i MSA）と `.tre`（FastTree または IQ-TREE2 の系統樹）が出力されます。

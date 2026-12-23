@@ -1,6 +1,8 @@
 data/
 results/
+work/
 nextflow/work/
+nextflow/logs/
 nextflow/.nextflow*
 __pycache__/
 *.pyc

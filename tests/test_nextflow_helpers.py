@@ -34,3 +34,36 @@ def test_distances_and_matrix() -> None:
     assert mat_psa[0][0] == 0.0
     assert mat_psa[0][1] == mat_psa[1][0]
     assert mat_psa[0][2] > mat_psa[0][1]
+
+
+from compute_sss import compute_hog_sss_stats  # noqa: E402
+from evaluate_hog import compute_tree_tcs, compute_tree_tcsr_metrics  # noqa: E402
+
+
+def test_compute_hog_sss_stats(tmp_path: Path) -> None:
+    """SSS summary should compute pairwise BLOSUM62 SSS and identity."""
+    fa = tmp_path / "HOG_TEST.fa"
+    fa.write_text(">HUMAN@HUMAN001\nACDEFGHIK\n>MOUSE@MOUSE001\nACDEFGHIL\n", encoding="utf-8")
+    stats = compute_hog_sss_stats(fa, dataset="euk", hog_id="HOG_TEST")
+    assert stats["num_taxa"] == 2
+    assert stats["num_pairs"] == 1
+    assert 0.0 < float(stats["mean_sss"]) < 1.0
+    assert abs(float(stats["mean_identity"]) - 8 / 9) < 1e-6
+
+
+def test_tcs_and_tcsr2_evaluation() -> None:
+    """TCS and TCSr2 should evaluate congruence on a simple 4-taxon tree."""
+    taxa_map = {
+        "HUMAN": {"Eukaryota", "Mammalia", "Vertebrata"},
+        "MOUSE": {"Eukaryota", "Mammalia", "Vertebrata"},
+        "DANRE": {"Eukaryota", "Actinopterygii", "Vertebrata"},
+        "YEAST": {"Eukaryota", "Fungi"},
+    }
+    good_tree = "(((HUMAN@H1:0.1,MOUSE@M1:0.1):0.1,DANRE@D1:0.2):0.3,YEAST@Y1:1.5);"
+    tcs = compute_tree_tcs(good_tree, taxa_map, method="msa_ml")
+    raw_r, norm_r, tcsr2, max_pen = compute_tree_tcsr_metrics(good_tree, taxa_map)
+    assert tcs > 0.0
+    assert raw_r == 0.0
+    assert norm_r == 0.0
+    assert tcsr2 == 1.0
+    assert max_pen > 0
