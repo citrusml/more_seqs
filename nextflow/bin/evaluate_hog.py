@@ -39,7 +39,10 @@ def compute_tree_tcs(
     if method != "gs":
         for node in t.treenode.traverse():
             if node.dist < 0:
-                node.dist = 0.0
+                if hasattr(node, "_dist"):
+                    node._dist = 0.0
+                else:
+                    node.dist = 0.0
         try:
             t = t.mod.root_on_minimal_ancestor_deviation()
         except Exception:

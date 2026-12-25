@@ -61,8 +61,11 @@ def test_tcs_and_tcsr2_evaluation() -> None:
     }
     good_tree = "(((HUMAN@H1:0.1,MOUSE@M1:0.1):0.1,DANRE@D1:0.2):0.3,YEAST@Y1:1.5);"
     tcs = compute_tree_tcs(good_tree, taxa_map, method="msa_ml")
+    neg_tree = "(((HUMAN@H1:-0.001,MOUSE@M1:0.1):0.1,DANRE@D1:0.2):0.3,YEAST@Y1:1.5);"
+    tcs_neg = compute_tree_tcs(neg_tree, taxa_map, method="msa_nj_poisson")
     raw_r, norm_r, tcsr2, max_pen = compute_tree_tcsr_metrics(good_tree, taxa_map)
     assert tcs > 0.0
+    assert tcs_neg > 0.0
     assert raw_r == 0.0
     assert norm_r == 0.0
     assert tcsr2 == 1.0
