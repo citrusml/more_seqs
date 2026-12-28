@@ -137,6 +137,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Finish missing IQ-TREE & eval HOGs in small LSF batches.")
     parser.add_argument("--dataset", choices=["euk", "bac"], required=True)
     parser.add_argument("--chunk-size", type=int, default=4)
+    parser.add_argument("--cpus", type=int, default=4)
+    parser.add_argument("--mem-gb", type=int, default=16)
+    parser.add_argument("--walltime", type=str, default="24:00")
     parser.add_argument("--outdir", type=Path, default=None)
     parser.add_argument("--submit", action="store_true", help="Immediately submit scripts via bsub.")
     args = parser.parse_args()
@@ -173,6 +176,9 @@ def main() -> None:
             hogs=batch,
             job_name=job_name,
             log_dir=log_dir,
+            cpus=args.cpus,
+            mem_gb=args.mem_gb,
+            walltime=args.walltime,
         )
         sh_path.write_text(content, encoding="utf-8")
         sh_path.chmod(0o755)
