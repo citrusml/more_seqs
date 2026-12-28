@@ -286,7 +286,8 @@ workflow {
     raw_chunks = Channel
         .fromPath(["${params.fasta_dir}/*.fa", "${params.fasta_dir}/*.fas", "${params.fasta_dir}/*.fasta"])
         .toSortedList()
-        .flatMap { all_files -> all_files.collate(params.chunk_size) }
+        .flatten()
+        .collate(params.chunk_size as int)
         .map { files ->
             chunk_idx += 1
             tuple("chunk_${String.format('%04d', chunk_idx)}", files)
