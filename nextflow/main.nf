@@ -21,7 +21,8 @@ process PREPARE_FASTA {
     script:
     """
     for fa in ${raw_fastas}; do
-        hog=\$(basename "\$fa" .fa)
+        base=\$(basename "\$fa")
+        hog="\${base%.*}"
         prepare_fasta.py \
             --input "\$fa" \
             --output "\${hog}.clean.fa" \
@@ -98,7 +99,11 @@ process IQTREE2_MFP {
     fi
     for msa in ${msa_fastas}; do
         hog=\$(basename "\$msa" .msa.fa)
-        \$IQBIN -s "\$msa" -m MFP -alrt 1000 -T ${task.cpus} --prefix "iq_\${hog}" --redo
+        if ! \$IQBIN -s "\$msa" -m MFP -alrt 1000 -T ${task.cpus} --prefix "iq_\${hog}" --redo; then
+            echo "WARN: -m MFP failed for \${hog}; falling back to -m TEST" >&2
+            rm -f "iq_\${hog}"*
+            \$IQBIN -s "\$msa" -m TEST -alrt 1000 -T ${task.cpus} --prefix "iq_\${hog}" --redo
+        fi
         cp "iq_\${hog}.treefile" "\${hog}.iq.nwk"
     done
     """
@@ -126,20 +131,22 @@ process FASTTREE {
 process MSA_NJ {
     tag "${chunk_id}"
     publishDir "${params.outdir}/trees/msa_nj_poisson", pattern: "*.msa_nj_p.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.msa_nj_p.nwk', '.nwk') }
+    publishDir "${params.outdir}/trees/msa_nj_poisson_nni_spr", pattern: "*.msa_nj_p_fm.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.msa_nj_p_fm.nwk', '.nwk') }
     publishDir "${params.outdir}/trees/msa_nj_sss_linear", pattern: "*.msa_nj_s.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.msa_nj_s.nwk', '.nwk') }
+    publishDir "${params.outdir}/trees/msa_nj_sss_linear_nni_spr", pattern: "*.msa_nj_s_fm.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.msa_nj_s_fm.nwk', '.nwk') }
 
     input:
     tuple val(chunk_id), path(msa_fastas)
 
     output:
-    tuple val(chunk_id), path("*.msa_nj_p.nwk"), path("*.msa_nj_s.nwk")
+    tuple val(chunk_id), path("*.msa_nj_p.nwk"), path("*.msa_nj_p_fm.nwk"), path("*.msa_nj_s.nwk"), path("*.msa_nj_s_fm.nwk")
 
     script:
     """
     for msa in ${msa_fastas}; do
         hog=\$(basename "\$msa" .msa.fa)
-        run_nj.py --mode msa --dist poisson    --input "\$msa" --output "\${hog}.msa_nj_p.nwk"
-        run_nj.py --mode msa --dist sss_linear --input "\$msa" --output "\${hog}.msa_nj_s.nwk"
+        run_nj.py --mode msa --dist poisson    --input "\$msa" --output "\${hog}.msa_nj_p.nwk" --fastme-out "\${hog}.msa_nj_p_fm.nwk"
+        run_nj.py --mode msa --dist sss_linear --input "\$msa" --output "\${hog}.msa_nj_s.nwk" --fastme-out "\${hog}.msa_nj_s_fm.nwk"
     done
     """
 }
@@ -147,20 +154,22 @@ process MSA_NJ {
 process PSA_NJ {
     tag "${chunk_id}"
     publishDir "${params.outdir}/trees/psa_nj_poisson", pattern: "*.psa_nj_p.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.psa_nj_p.nwk', '.nwk') }
+    publishDir "${params.outdir}/trees/psa_nj_poisson_nni_spr", pattern: "*.psa_nj_p_fm.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.psa_nj_p_fm.nwk', '.nwk') }
     publishDir "${params.outdir}/trees/psa_nj_sss_linear", pattern: "*.psa_nj_s.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.psa_nj_s.nwk', '.nwk') }
+    publishDir "${params.outdir}/trees/psa_nj_sss_linear_nni_spr", pattern: "*.psa_nj_s_fm.nwk", mode: 'copy', saveAs: { fn -> fn.replace('.psa_nj_s_fm.nwk', '.nwk') }
 
     input:
     tuple val(chunk_id), path(clean_fastas)
 
     output:
-    tuple val(chunk_id), path("*.psa_nj_p.nwk"), path("*.psa_nj_s.nwk")
+    tuple val(chunk_id), path("*.psa_nj_p.nwk"), path("*.psa_nj_p_fm.nwk"), path("*.psa_nj_s.nwk"), path("*.psa_nj_s_fm.nwk")
 
     script:
     """
     for fa in ${clean_fastas}; do
         hog=\$(basename "\$fa" .clean.fa)
-        run_nj.py --mode psa --dist poisson    --gap-open ${params.gap_open} --gap-extend ${params.gap_extend} --input "\$fa" --output "\${hog}.psa_nj_p.nwk"
-        run_nj.py --mode psa --dist sss_linear --gap-open ${params.gap_open} --gap-extend ${params.gap_extend} --input "\$fa" --output "\${hog}.psa_nj_s.nwk"
+        run_nj.py --mode psa --dist poisson    --gap-open ${params.gap_open} --gap-extend ${params.gap_extend} --input "\$fa" --output "\${hog}.psa_nj_p.nwk" --fastme-out "\${hog}.psa_nj_p_fm.nwk"
+        run_nj.py --mode psa --dist sss_linear --gap-open ${params.gap_open} --gap-extend ${params.gap_extend} --input "\$fa" --output "\${hog}.psa_nj_s.nwk" --fastme-out "\${hog}.psa_nj_s_fm.nwk"
     done
     """
 }
@@ -199,7 +208,7 @@ process EVALUATE_HOG {
     publishDir "${params.outdir}/eval_per_hog", pattern: "*.eval.json", mode: 'copy'
 
     input:
-    tuple val(chunk_id), path(sss_jsons), path(iq_trees), path(ft_trees), path(msa_nj_p), path(msa_nj_s), path(psa_nj_p), path(psa_nj_s), path(gs_trees)
+    tuple val(chunk_id), path(sss_jsons), path(iq_trees), path(ft_trees), path(msa_nj_p), path(msa_nj_p_fm), path(msa_nj_s), path(msa_nj_s_fm), path(psa_nj_p), path(psa_nj_p_fm), path(psa_nj_s), path(psa_nj_s_fm), path(gs_trees)
     path taxa_tsv
 
     output:
@@ -218,9 +227,13 @@ process EVALUATE_HOG {
             --tree "msa_ml=\${hog}.iq.nwk" \
             --tree "msa_fasttree=\${hog}.ft.nwk" \
             --tree "msa_nj_poisson=\${hog}.msa_nj_p.nwk" \
+            --tree "msa_nj_poisson_nni_spr=\${hog}.msa_nj_p_fm.nwk" \
             --tree "msa_nj_sss_linear=\${hog}.msa_nj_s.nwk" \
+            --tree "msa_nj_sss_linear_nni_spr=\${hog}.msa_nj_s_fm.nwk" \
             --tree "psa_nj_poisson=\${hog}.psa_nj_p.nwk" \
+            --tree "psa_nj_poisson_nni_spr=\${hog}.psa_nj_p_fm.nwk" \
             --tree "psa_nj_sss_linear=\${hog}.psa_nj_s.nwk" \
+            --tree "psa_nj_sss_linear_nni_spr=\${hog}.psa_nj_s_fm.nwk" \
             --tree "gs=\${hog}.gs.nwk"
     done
     """
@@ -271,7 +284,7 @@ process STAGE_PHYLOPYPRUNER {
 workflow {
     def chunk_idx = 0
     raw_chunks = Channel
-        .fromPath("${params.fasta_dir}/*.fa")
+        .fromPath(["${params.fasta_dir}/*.fa", "${params.fasta_dir}/*.fas", "${params.fasta_dir}/*.fasta"])
         .toSortedList()
         .flatMap { all_files -> all_files.collate(params.chunk_size) }
         .map { files ->

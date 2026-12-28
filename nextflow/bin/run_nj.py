@@ -4,9 +4,10 @@
 import argparse
 import math
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 from Bio import Align, SeqIO
 from Bio.Align import substitution_matrices
@@ -132,8 +133,13 @@ def build_distance_matrix(
     return mat
 
 
-def write_phylip_and_run_rapidnj(names: List[str], mat: List[List[float]], out_tree: Path) -> None:
-    """Write a relaxed PHYLIP distance matrix and run RapidNJ."""
+def write_phylip_and_run_rapidnj(
+    names: List[str],
+    mat: List[List[float]],
+    out_tree: Path,
+    fastme_out: Optional[Path] = None,
+) -> None:
+    """Write a relaxed PHYLIP distance matrix and run RapidNJ (and optionally FastME NNI+SPR)."""
     n = len(names)
     lines = [f"   {n}\n"]
     for i in range(n):
@@ -152,16 +158,38 @@ def write_phylip_and_run_rapidnj(names: List[str], mat: List[List[float]], out_t
         nwk = res.stdout.replace("'", "").strip()
         out_tree.write_text(nwk + "\n", encoding="utf-8")
 
+        if fastme_out is not None:
+            fastme_bin = shutil.which("fastme")
+            if not fastme_bin:
+                raise RuntimeError("fastme binary not found in PATH.")
+            fm_tmp = Path(tmpdir) / "fastme.nwk"
+            subprocess.run(
+                [
+                    fastme_bin,
+                    "-i", str(phylip_path),
+                    "-u", str(out_tree),
+                    "-o", str(fm_tmp),
+                    "-n", "B",
+                    "-s",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            fm_nwk = fm_tmp.read_text(encoding="utf-8").replace("'", "").strip()
+            fastme_out.write_text(fm_nwk + "\n", encoding="utf-8")
+
 
 def main() -> None:
     """CLI entrypoint for MSA-NJ and PSA-NJ tree reconstruction."""
-    parser = argparse.ArgumentParser(description="Run MSA-NJ or PSA-NJ with RapidNJ.")
+    parser = argparse.ArgumentParser(description="Run MSA-NJ or PSA-NJ with RapidNJ (+ optional FastME NNI+SPR).")
     parser.add_argument("--mode", choices=["msa", "psa"], required=True)
     parser.add_argument("--dist", choices=["poisson", "sss_linear"], required=True)
     parser.add_argument("--gap-open", type=float, default=10.0)
     parser.add_argument("--gap-extend", type=float, default=1.0)
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--fastme-out", type=Path, default=None, help="Optional output path for FastME NNI+SPR (-n B -s) tree.")
     args = parser.parse_args()
 
     records = list(SeqIO.parse(str(args.input), "fasta"))
@@ -169,7 +197,7 @@ def main() -> None:
     seqs = [str(rec.seq) for rec in records]
 
     mat = build_distance_matrix(seqs, args.mode, args.dist, args.gap_open, args.gap_extend)
-    write_phylip_and_run_rapidnj(names, mat, args.output)
+    write_phylip_and_run_rapidnj(names, mat, args.output, fastme_out=args.fastme_out)
 
 
 if __name__ == "__main__":
