@@ -282,12 +282,19 @@ process STAGE_PHYLOPYPRUNER {
 }
 
 workflow {
+    def step = params.chunk_size.toString().toInteger()
     def chunk_idx = 0
     raw_chunks = Channel
         .fromPath(["${params.fasta_dir}/*.fa", "${params.fasta_dir}/*.fas", "${params.fasta_dir}/*.fasta"])
         .toSortedList()
-        .flatten()
-        .collate(params.chunk_size as int)
+        .flatMap { all_files ->
+            def groups = []
+            for (int i = 0; i < all_files.size(); i += step) {
+                int end = Math.min(i + step, all_files.size())
+                groups << all_files.subList(i, end)
+            }
+            return groups
+        }
         .map { files ->
             chunk_idx += 1
             tuple("chunk_${String.format('%04d', chunk_idx)}", files)
