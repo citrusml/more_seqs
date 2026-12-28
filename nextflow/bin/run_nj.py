@@ -143,7 +143,11 @@ def write_phylip_and_run_rapidnj(
     n = len(names)
     lines = [f"   {n}\n"]
     for i in range(n):
-        row = f"{names[i]:<10}" + "".join(f"  {mat[i][j]:.6f}" for j in range(n)) + "\n"
+        row = (
+            f"{names[i]:<10}"
+            + "".join(f"  {max(0.0, mat[i][j]):.6f}" for j in range(n))
+            + "\n"
+        )
         lines.append(row)
 
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -163,19 +167,37 @@ def write_phylip_and_run_rapidnj(
             if not fastme_bin:
                 raise RuntimeError("fastme binary not found in PATH.")
             fm_tmp = Path(tmpdir) / "fastme.nwk"
-            subprocess.run(
+            fm_res = subprocess.run(
                 [
                     fastme_bin,
                     "-i", str(phylip_path),
                     "-u", str(out_tree),
                     "-o", str(fm_tmp),
-                    "-n", "B",
+                    "-nB",
                     "-s",
                 ],
                 capture_output=True,
                 text=True,
-                check=True,
             )
+            if fm_res.returncode != 0 or not fm_tmp.exists() or fm_tmp.stat().st_size == 0:
+                prior_err = fm_res.stderr.strip()
+                fm_res = subprocess.run(
+                    [
+                        fastme_bin,
+                        "-i", str(phylip_path),
+                        "-o", str(fm_tmp),
+                        "-m", "N",
+                        "-nB",
+                        "-s",
+                    ],
+                    capture_output=True,
+                    text=True,
+                )
+                if fm_res.returncode != 0 or not fm_tmp.exists() or fm_tmp.stat().st_size == 0:
+                    raise RuntimeError(
+                        f"FastME failed (exit {fm_res.returncode}). "
+                        f"-u stderr: {prior_err}; -m N stderr: {fm_res.stderr.strip()}"
+                    )
             fm_nwk = fm_tmp.read_text(encoding="utf-8").replace("'", "").strip()
             fastme_out.write_text(fm_nwk + "\n", encoding="utf-8")
 
