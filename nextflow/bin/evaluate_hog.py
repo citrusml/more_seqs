@@ -127,37 +127,44 @@ def _count_clade_groups(
     all_leaves: Set[int],
     clade_leaves: Set[int],
 ) -> int:
-    """Count connected components of ``clade_leaves`` on the unrooted tree."""
-    non_clade = all_leaves - clade_leaves
-    if not non_clade:
-        return 1
-    visited_non = set(non_clade)
-    q = deque(non_clade)
-    while q:
-        curr = q.popleft()
-        if curr not in clade_leaves:
-            for nb in adj[curr]:
-                if nb not in visited_non and nb not in clade_leaves:
-                    c_cnt = sum(1 for x in adj[nb] if x in visited_non)
-                    if c_cnt >= len(adj[nb]) - 1:
-                        visited_non.add(nb)
-                        q.append(nb)
+    """Count groups ``k_c`` formed by ``clade_leaves`` on the unrooted tree.
 
-    remaining = set(adj.keys()) - visited_non
-    comps = 0
-    seen: Set[int] = set()
-    for start in remaining:
-        if start not in seen:
-            comps += 1
-            comp_q = deque([start])
-            seen.add(start)
-            while comp_q:
-                curr = comp_q.popleft()
-                for nb in adj[curr]:
-                    if nb in remaining and nb not in seen:
-                        seen.add(nb)
-                        comp_q.append(nb)
-    return comps
+    Matches ``src/tcsr_calculator.py:count_clade_groups_in_tree`` exactly by
+    iteratively pruning ``clade_leaves`` and internal nodes devoid of non-clade
+    leaves, then counting boundary edges connecting pruned subtrees to the
+    non-clade backbone.
+    """
+    n_leaves = len(all_leaves)
+    n_c = len(clade_leaves)
+
+    if n_c == n_leaves:
+        return 0
+    if n_c <= 1 or (n_leaves - n_c) <= 1:
+        return 1
+
+    non_c_leaves = all_leaves - clade_leaves
+    degrees = {u: len(nbrs) for u, nbrs in adj.items()}
+    pruned: Set[int] = set(clade_leaves)
+    queue: List[int] = list(clade_leaves)
+
+    idx = 0
+    while idx < len(queue):
+        u = queue[idx]
+        idx += 1
+        for v in adj[u]:
+            if v not in pruned:
+                degrees[v] -= 1
+                if v not in non_c_leaves and degrees[v] <= 1:
+                    pruned.add(v)
+                    queue.append(v)
+
+    boundary_count = 0
+    for u in pruned:
+        for v in adj[u]:
+            if v not in pruned:
+                boundary_count += 1
+
+    return boundary_count
 
 
 def compute_tree_tcsr_metrics(

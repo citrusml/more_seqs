@@ -70,3 +70,11 @@ def test_tcs_and_tcsr2_evaluation() -> None:
     assert norm_r == 0.0
     assert tcsr2 == 1.0
     assert max_pen > 0
+
+    # Broken clade test: HUMAN and MOUSE split by DANRE and YEAST
+    bad_tree = "((HUMAN@H1:0.1,DANRE@D1:0.1):0.2,(MOUSE@M1:0.1,YEAST@Y1:0.1):0.2);"
+    bad_raw, bad_norm, bad_tcsr2, bad_max = compute_tree_tcsr_metrics(bad_tree, taxa_map)
+    assert bad_raw > 0.0
+    assert bad_norm > 0.0
+    assert 0.0 <= bad_tcsr2 < 1.0
+    assert bad_max > 0
