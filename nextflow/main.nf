@@ -283,21 +283,14 @@ process STAGE_PHYLOPYPRUNER {
 
 workflow {
     def step = params.chunk_size.toString().toInteger()
-    def chunk_idx = 0
     raw_chunks = Channel
         .fromPath(["${params.fasta_dir}/*.fa", "${params.fasta_dir}/*.fas", "${params.fasta_dir}/*.fasta"])
         .toSortedList()
-        .flatMap { all_files ->
-            def groups = []
-            for (int i = 0; i < all_files.size(); i += step) {
-                int end = Math.min(i + step, all_files.size())
-                groups << all_files.subList(i, end)
-            }
-            return groups
-        }
+        .flatten()
+        .buffer(size: step, remainder: true)
         .map { files ->
-            chunk_idx += 1
-            tuple("chunk_${String.format('%04d', chunk_idx)}", files)
+            def first_file = (files instanceof List) ? files[0] : files
+            tuple("chunk_${first_file.baseName}", files)
         }
 
     clean_chunks  = PREPARE_FASTA(raw_chunks)
