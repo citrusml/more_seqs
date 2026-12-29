@@ -28,21 +28,22 @@ fi
 MORE_SEQS_ROOT="$(cd "${NF_DIR}/.." && pwd)"
 
 DATASET="${DATASET:-euk}"
+RUN_NAME="${RUN_NAME:-ds1_${DATASET}}"
 TAXA_TSV="${TAXA_TSV:-${MORE_SEQS_ROOT}/taxa/${DATASET}_taxa.tsv}"
 FASTA_DIR="${FASTA_DIR:-${MORE_SEQS_ROOT}/data/ds1_${DATASET}_fasta}"
-OUTDIR="${OUTDIR:-${MORE_SEQS_ROOT}/results/ds1_${DATASET}_benchmark}"
+OUTDIR="${OUTDIR:-${MORE_SEQS_ROOT}/results/${RUN_NAME}_benchmark}"
 PPP_GUIDE="${PPP_GUIDE:-fasttree}"
-LAUNCH_DIR="${MORE_SEQS_ROOT}/work/ds1_${DATASET}"
+LAUNCH_DIR="${MORE_SEQS_ROOT}/work/${RUN_NAME}"
 LOG_DIR="${NF_DIR}/logs"
 
 mkdir -p "${OUTDIR}" "${LAUNCH_DIR}" "${LOG_DIR}"
 export NXF_OPTS="-Xms2g -Xmx12g"
 
-echo "=== Running Dataset 1 Benchmark (${DATASET}, guide=${PPP_GUIDE}) ==="
+echo "=== Running ${RUN_NAME} Benchmark (${DATASET}, guide=${PPP_GUIDE}) ==="
 echo "NF_DIR=${NF_DIR}"
 echo "FASTA_DIR=${FASTA_DIR}"
 echo "OUTDIR=${OUTDIR}"
-echo "LOG_FILE=${LOG_DIR}/ds1_${DATASET}.log"
+echo "LOG_FILE=${LOG_DIR}/${RUN_NAME}.log"
 
 (
     cd "${LAUNCH_DIR}"
@@ -59,6 +60,6 @@ echo "LOG_FILE=${LOG_DIR}/ds1_${DATASET}.log"
         --max_seqs 500 \
         -with-trace "${OUTDIR}/trace.tsv" \
         -resume
-) > "${LOG_DIR}/ds1_${DATASET}.log" 2>&1
+) > "${LOG_DIR}/${RUN_NAME}.log" 2>&1
 
-echo "=== Dataset 1 Benchmark (${DATASET}) completed ==="
+echo "=== ${RUN_NAME} Benchmark (${DATASET}) completed ==="

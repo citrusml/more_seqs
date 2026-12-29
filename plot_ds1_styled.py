@@ -293,8 +293,8 @@ def make_winrate_heatmap(
     x_label: str,
     out_path: Path,
 ) -> None:
-    """Create a 2x2 win-rate heatmap matching ``sss_seqlen_winrate_heatmap_2col.png``."""
-    fig, axes = plt.subplots(2, 2, figsize=(14.5, 9.6), dpi=300)
+    """Create a 2x3 win-rate heatmap (MSA+NJ/ML, PSA+NJ/ML, PSA+NJ/MSA+NJ)."""
+    fig, axes = plt.subplots(2, 3, figsize=(20.2, 9.6), dpi=300)
     cmap = plt.get_cmap("viridis").copy()
     cmap.set_bad(color="#f2f2f2")
 
@@ -305,6 +305,7 @@ def make_winrate_heatmap(
     col_specs = [
         ("MSA+NJ over MSA+ML", "tcsr2_msa_nj_poisson", "tcsr2_msa_ml"),
         ("PSA+NJ over MSA+ML", "tcsr2_psa_nj_poisson", "tcsr2_msa_ml"),
+        ("PSA+NJ over MSA+NJ", "tcsr2_psa_nj_poisson", "tcsr2_msa_nj_poisson"),
     ]
 
     # Display highest seqlen at top, "All" at bottom
@@ -385,15 +386,15 @@ def make_winrate_heatmap(
             else:
                 ax.set_yticklabels([])
 
-    fig.subplots_adjust(left=0.13, right=0.88, top=0.92, bottom=0.12, wspace=0.06, hspace=0.08)
-    cbar_ax = fig.add_axes([0.90, 0.14, 0.022, 0.75])
+    fig.subplots_adjust(left=0.095, right=0.905, top=0.92, bottom=0.125, wspace=0.055, hspace=0.08)
+    cbar_ax = fig.add_axes([0.92, 0.14, 0.017, 0.75])
     assert im_ref is not None
     cbar = fig.colorbar(im_ref, cax=cbar_ax)
-    cbar.set_label("Win Rate over MSA+ML (%, excluding ties; W-T-L)", fontsize=15)
-    cbar_ax.text(0.5, 1.03, "NJ win", ha="center", va="bottom", transform=cbar_ax.transAxes, fontsize=14)
-    cbar_ax.text(0.5, -0.05, "ML win", ha="center", va="top", transform=cbar_ax.transAxes, fontsize=14)
+    cbar.set_label("Win Rate (%, excluding ties; W-T-L)", fontsize=15)
+    cbar_ax.text(0.5, 1.03, "Row/1st\nwin", ha="center", va="bottom", transform=cbar_ax.transAxes, fontsize=12.5)
+    cbar_ax.text(0.5, -0.05, "2nd\nwin", ha="center", va="top", transform=cbar_ax.transAxes, fontsize=12.5)
 
-    fig.text(0.505, 0.025, x_label, ha="center", va="bottom", fontsize=19, color="#282828")
+    fig.text(0.50, 0.025, x_label, ha="center", va="bottom", fontsize=19, color="#282828")
     fig.savefig(out_path, dpi=300)
     plt.close(fig)
     print(f"Saved: {out_path}")
